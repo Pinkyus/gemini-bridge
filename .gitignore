@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Sistema
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store
