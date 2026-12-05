@@ -71,7 +71,10 @@ const AUTH_MARKERS = [
   'Please visit the URL to log in',
 ];
 
-function looksUnauthenticated(text) {
+// Solo stderr, o todo si agy fallo: una respuesta normal que cite "Authentication
+// required" (p.ej. una pregunta sobre un 401) no es falta de sesion.
+function looksUnauthenticated(r) {
+  const text = r.code === 0 ? r.stderr : r.stdout + r.stderr;
   return AUTH_MARKERS.some((m) => text.includes(m));
 }
 
@@ -220,22 +223,23 @@ async function callTool(name, args = {}) {
     const ver = await runAgy(['--version'], { timeoutMs: 60000 });
     // una consulta trivial con timeout corto dice si hay sesion
     const probe = await runAgy(['-p', 'ok', '--print-timeout', '20s'], { timeoutMs: 45000 });
-    const all = probe.stdout + probe.stderr;
-    const authed = !looksUnauthenticated(all);
+    const noSession = looksUnauthenticated(probe);
+    const authed = !noSession && probe.code === 0 && !probe.timedOut;
     return textResult(JSON.stringify({
       bridge: SERVER_INFO,
       agy_path: AGY,
       agy_version: (ver.stdout || ver.stderr).trim(),
       sandbox_dir: 'uno vacio y nuevo por llamada en ' + os.tmpdir() + ' (antigravity-bridge-*), se borra al terminar',
       authenticated: authed,
-      hint: authed ? 'Listo para usar agy_ask.' : LOGIN_HELP,
+      hint: authed ? 'Listo para usar agy_ask.'
+        : noSession ? LOGIN_HELP
+        : 'La consulta de prueba fallo (codigo ' + probe.code + (probe.timedOut ? ', timeout' : '') + '): ' + probe.stderr.trim().slice(0, 500),
     }, null, 2));
   }
 
   if (name === 'agy_models') {
     const r = await runAgy(['models'], { timeoutMs: 90000 });
-    const all = r.stdout + r.stderr;
-    if (looksUnauthenticated(all)) return textResult(LOGIN_HELP, true);
+    if (looksUnauthenticated(r)) return textResult(LOGIN_HELP, true);
     if (r.code !== 0 && !r.stdout.trim()) return textResult('La CLI fallo (codigo ' + r.code + ').\n' + r.stderr, true);
     return textResult(r.stdout || r.stderr);
   }
@@ -269,9 +273,8 @@ async function callTool(name, args = {}) {
 
     // margen sobre el timeout propio de agy, para matarlo si se cuelga igual
     const r = await runAgy(cli, { timeoutMs: (secs + 30) * 1000 });
-    const all = r.stdout + r.stderr;
 
-    if (looksUnauthenticated(all)) return textResult(LOGIN_HELP, true);
+    if (looksUnauthenticated(r)) return textResult(LOGIN_HELP, true);
     if (r.timedOut) return textResult('agy no respondio en ' + secs + 's y se cancelo. Salida parcial:\n' + thirdParty(r), true);
     if (r.code !== 0 && !r.stdout.trim()) return textResult('La Antigravity CLI fallo (codigo ' + r.code + ').\n' + thirdParty(r), true);
     return textResult(thirdParty(r));
