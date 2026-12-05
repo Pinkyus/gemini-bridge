@@ -95,7 +95,9 @@ function runAgy(args, { cwd, timeoutMs = 300000 } = {}) {
       });
       return;
     }
-    const child = spawn(AGY, args, {
+    // un .js (binario falso de las pruebas) se lanza con node; Node no deja lanzar .cmd sin shell
+    const [bin, argv] = AGY.endsWith('.js') ? [process.execPath, [AGY, ...args]] : [AGY, args];
+    const child = spawn(bin, argv, {
       cwd: cwd && fs.existsSync(cwd) ? cwd : sandboxDir(),
       env: { ...process.env, NO_COLOR: '1', TERM: 'dumb', CI: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
