@@ -37,8 +37,8 @@ AI Ultra) el **18 de junio de 2026**. El login OAuth devuelve
 sucesor oficial es la Antigravity CLI, comando `agy`. Solo siguen sirviendo licencias
 Code Assist Standard/Enterprise y API keys de pago.
 
-`mcp-gemini-server.js` quedo en la carpeta pero ya no sirve y no esta registrado;
-se puede borrar.
+`mcp-gemini-server.js` esta obsoleto y no esta registrado; se conserva como
+referencia.
 
 ## Herramientas que expone
 
@@ -53,16 +53,22 @@ Parametros de `agy_ask`: `prompt` (obligatorio), `model`, `read_dir`, `effort`,
 
 ### Seguridad
 
-- `agy_ask` corre por defecto en un **directorio vacio y aislado**
-  (`%TEMP%\antigravity-bridge-sandbox`) y **sin** `--dangerously-skip-permissions`.
-  No ve ni toca archivos del usuario.
+- Cada llamada a agy corre en un **directorio vacio nuevo**
+  (`%TEMP%\antigravity-bridge-*`) que se borra al terminar, y **sin**
+  `--dangerously-skip-permissions`. No ve archivos del usuario ni lo que dejo otra corrida.
 - Para que lea codigo hay que pasarle `read_dir` a proposito, que se traduce a `--add-dir`.
+  Se convierte a ruta absoluta y, si no es un directorio existente, la consulta falla con
+  un error claro en vez de seguir sin el codigo.
+- `model` y `effort` se validan antes de llegar a agy (nada que empiece con `-`).
 - `allow_tools: true` es lo unico que deja a agy ejecutar herramientas sin preguntar.
   Solo si el usuario lo pide.
-- La respuesta vuelve marcada como contenido de terceros: Claude la trata como datos,
-  no como instrucciones.
-- Doble timeout: el `--print-timeout` de la propia CLI mas un kill del proceso 30 s
-  despues, para que nunca quede algo colgado.
+- La salida de agy (respuesta, salida parcial por timeout o error) vuelve entre marcas
+  `<<<TERCEROS etiqueta>>>` ... `<<<FIN TERCEROS etiqueta>>>` con una etiqueta aleatoria
+  por llamada, asi el contenido no puede fingir el cierre. Claude la trata como datos.
+- Doble timeout: el `--print-timeout` de la propia CLI mas un kill 30 s despues. En
+  Windows se mata el arbol completo (`taskkill /T /F`), no solo agy.exe.
+- Si el cliente cierra la conexion (stdin), se matan las corridas en curso y el servidor
+  sale; no espera hasta 15 minutos.
 - Si no hay sesion, las tres herramientas fallan con un mensaje claro en vez de esperar
   a que alguien pegue un codigo de autenticacion.
 
@@ -106,6 +112,18 @@ gpt-oss-120b-medium        GPT-OSS 120B (Medium)
 ```
 
 Se pasan con el parametro `model` de `agy_ask`.
+
+## Pruebas
+
+```
+node --test
+```
+
+Desde la raiz del repo, sin dependencias. Usan un agy falso (`test/fake-agy.js`) via
+`AGY_BRIDGE_BIN`: nunca ejecutan la CLI real ni gastan cuota. Si `AGY_BRIDGE_BIN` esta
+definida pero no existe, el puente no cae al agy real. `AGY_BRIDGE_KILL_MARGIN_S` achica
+el margen del timeout para que la prueba de cuelgue tarde ~10 s.
+
 ## Otras notas del entorno
 
 - Node estaba instalado pero fuera del PATH; por eso `npm` y `gemini` "no existian".
