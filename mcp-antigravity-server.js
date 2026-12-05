@@ -301,6 +301,11 @@ process.stdin.on('data', (chunk) => {
       process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON invalido' } }) + '\n');
       continue;
     }
+    // null, numeros, strings o arreglos no son peticiones: sin esto el servidor se cae
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Peticion invalida' } }) + '\n');
+      continue;
+    }
     inFlight += 1;
     Promise.resolve(handle(msg))
       .then((reply) => { if (reply) process.stdout.write(JSON.stringify(reply) + '\n'); })
