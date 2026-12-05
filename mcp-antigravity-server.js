@@ -248,7 +248,14 @@ async function callTool(name, args = {}) {
     const cli = ['--print', prompt, '--output-format', fmt, '--print-timeout', String(secs) + 's'];
     if (args.model) cli.push('--model', String(args.model));
     if (args.effort) cli.push('--effort', String(args.effort));
-    if (args.read_dir && fs.existsSync(args.read_dir)) cli.push('--add-dir', String(args.read_dir));
+    if (args.read_dir != null) {
+      // absoluta: agy corre en el sandbox, una relativa apuntaria adentro de el
+      const dir = typeof args.read_dir === 'string' && args.read_dir.trim() ? path.resolve(args.read_dir) : null;
+      let isDir = false;
+      try { isDir = !!dir && fs.statSync(dir).isDirectory(); } catch { /* no existe */ }
+      if (!isDir) return textResult('read_dir no es un directorio existente: ' + String(args.read_dir), true);
+      cli.push('--add-dir', dir);
+    }
     if (args.allow_tools === true) cli.push('--dangerously-skip-permissions');
 
     // margen sobre el timeout propio de agy, para matarlo si se cuelga igual
