@@ -74,6 +74,19 @@ function looksUnauthenticated(text) {
   return AUTH_MARKERS.some((m) => text.includes(m));
 }
 
+const children = new Set();
+
+// En Windows kill() mata solo agy.exe; taskkill /T se lleva tambien lo que haya lanzado.
+function killTree(child) {
+  if (process.platform !== 'win32') {
+    try { child.kill('SIGKILL'); } catch { /* ya murio */ }
+    return;
+  }
+  if (!child.pid) return;
+  spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    .on('error', () => { /* taskkill no disponible: nada mas que hacer */ });
+}
+
 function runAgy(args, { timeoutMs = 300000 } = {}) {
   return new Promise((resolve) => {
     if (!AGY) {
@@ -98,13 +111,14 @@ function runAgy(args, { timeoutMs = 300000 } = {}) {
     // dejo otra corrida (p.ej. una con allow_tools). Se borra al terminar.
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'antigravity-bridge-'));
     let timer;
+    let child;
     const finish = (result) => {
       clearTimeout(timer);
+      children.delete(child);
       try { fs.rmSync(cwd, { recursive: true, force: true }); } catch { /* algun nieto lo tiene abierto */ }
       resolve(result);
     };
 
-    let child;
     try {
       child = spawn(bin, argv, {
         cwd,
@@ -116,10 +130,11 @@ function runAgy(args, { timeoutMs = 300000 } = {}) {
       finish({ code: -1, stdout, stderr: err.message, timedOut, truncated });
       return;
     }
+    children.add(child);
 
     timer = setTimeout(() => {
       timedOut = true;
-      try { child.kill('SIGKILL'); } catch { /* ya murio */ }
+      killTree(child);
     }, timeoutMs);
 
     // setEncoding: no partir tildes y enies que caen en el borde de un trozo
@@ -321,4 +336,11 @@ process.stdin.on('data', (chunk) => {
       .then(() => { inFlight -= 1; maybeExit(); });
   }
 });
-process.stdin.on('end', () => { stdinClosed = true; maybeExit(); });
+process.stdin.on('end', () => {
+  stdinClosed = true;
+  // el cliente se fue: no esperar hasta 15 min a que agy termine
+  for (const c of children) killTree(c);
+  // por si algun 'close' nunca llega, no quedar vivo para siempre
+  setTimeout(() => process.exit(0), 5000).unref();
+  maybeExit();
+});
