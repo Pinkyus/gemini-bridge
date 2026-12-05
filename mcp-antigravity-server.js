@@ -61,16 +61,6 @@ const AGY_MISSING = process.env.AGY_BRIDGE_BIN
   ? 'AGY_BRIDGE_BIN apunta a algo que no existe: ' + process.env.AGY_BRIDGE_BIN
   : 'No se encontro agy.exe. Instalalo con: winget install --id Google.AntigravityCLI --exact';
 
-// Directorio vacio y aislado: el workspace por defecto de agy_ask, para que una
-// consulta normal no vea ni pueda tocar archivos del usuario.
-function sandboxDir() {
-  const d = path.join(os.tmpdir(), 'antigravity-bridge-sandbox');
-  try {
-    fs.mkdirSync(d, { recursive: true });
-  } catch { /* ya existe */ }
-  return d;
-}
-
 // --- ejecutar la CLI --------------------------------------------------------
 
 const AUTH_MARKERS = [
@@ -84,7 +74,7 @@ function looksUnauthenticated(text) {
   return AUTH_MARKERS.some((m) => text.includes(m));
 }
 
-function runAgy(args, { cwd, timeoutMs = 300000 } = {}) {
+function runAgy(args, { timeoutMs = 300000 } = {}) {
   return new Promise((resolve) => {
     if (!AGY) {
       resolve({
@@ -97,12 +87,6 @@ function runAgy(args, { cwd, timeoutMs = 300000 } = {}) {
     }
     // un .js (binario falso de las pruebas) se lanza con node; Node no deja lanzar .cmd sin shell
     const [bin, argv] = AGY.endsWith('.js') ? [process.execPath, [AGY, ...args]] : [AGY, args];
-    const child = spawn(bin, argv, {
-      cwd: cwd && fs.existsSync(cwd) ? cwd : sandboxDir(),
-      env: { ...process.env, NO_COLOR: '1', TERM: 'dumb', CI: '1' },
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
 
     let stdout = '';
     let stderr = '';
@@ -110,7 +94,30 @@ function runAgy(args, { cwd, timeoutMs = 300000 } = {}) {
     let truncated = false;
     const cap = 400000;
 
-    const timer = setTimeout(() => {
+    // Directorio vacio nuevo por llamada: agy no ve archivos del usuario ni lo que
+    // dejo otra corrida (p.ej. una con allow_tools). Se borra al terminar.
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'antigravity-bridge-'));
+    let timer;
+    const finish = (result) => {
+      clearTimeout(timer);
+      try { fs.rmSync(cwd, { recursive: true, force: true }); } catch { /* algun nieto lo tiene abierto */ }
+      resolve(result);
+    };
+
+    let child;
+    try {
+      child = spawn(bin, argv, {
+        cwd,
+        env: { ...process.env, NO_COLOR: '1', TERM: 'dumb', CI: '1' },
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+    } catch (err) {
+      finish({ code: -1, stdout, stderr: err.message, timedOut, truncated });
+      return;
+    }
+
+    timer = setTimeout(() => {
       timedOut = true;
       try { child.kill('SIGKILL'); } catch { /* ya murio */ }
     }, timeoutMs);
@@ -120,14 +127,8 @@ function runAgy(args, { cwd, timeoutMs = 300000 } = {}) {
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => { if (stdout.length < cap) stdout += d; else truncated = true; });
     child.stderr.on('data', (d) => { if (stderr.length < cap) stderr += d; else truncated = true; });
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      resolve({ code: -1, stdout, stderr: stderr + ' ' + err.message, timedOut, truncated });
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr, timedOut, truncated });
-    });
+    child.on('error', (err) => finish({ code: -1, stdout, stderr: stderr + ' ' + err.message, timedOut, truncated }));
+    child.on('close', (code) => finish({ code, stdout, stderr, timedOut, truncated }));
 
     // cerrar stdin de inmediato: si agy pide pegar un codigo de auth, que no espere
     child.stdin.end();
@@ -195,7 +196,7 @@ async function callTool(name, args = {}) {
       bridge: SERVER_INFO,
       agy_path: AGY,
       agy_version: (ver.stdout || ver.stderr).trim(),
-      sandbox_dir: sandboxDir(),
+      sandbox_dir: 'uno vacio y nuevo por llamada en ' + os.tmpdir() + ' (antigravity-bridge-*), se borra al terminar',
       authenticated: authed,
       hint: authed ? 'Listo para usar agy_ask.' : LOGIN_HELP,
     }, null, 2));
