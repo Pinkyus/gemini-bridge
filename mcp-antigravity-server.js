@@ -177,6 +177,8 @@ function thirdParty(r) {
 }
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// segundos extra sobre --print-timeout antes de matar agy; las pruebas lo achican
+const KILL_MARGIN_S = Number(process.env.AGY_BRIDGE_KILL_MARGIN_S) || 30;
 
 const TOOLS = [
   {
@@ -272,7 +274,7 @@ async function callTool(name, args = {}) {
     if (args.allow_tools === true) cli.push('--dangerously-skip-permissions');
 
     // margen sobre el timeout propio de agy, para matarlo si se cuelga igual
-    const r = await runAgy(cli, { timeoutMs: (secs + 30) * 1000 });
+    const r = await runAgy(cli, { timeoutMs: (secs + KILL_MARGIN_S) * 1000 });
 
     if (looksUnauthenticated(r)) return textResult(LOGIN_HELP, true);
     if (r.timedOut) return textResult('agy no respondio en ' + secs + 's y se cancelo. Salida parcial:\n' + thirdParty(r), true);
