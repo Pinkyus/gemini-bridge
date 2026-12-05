@@ -173,6 +173,8 @@ function thirdParty(r) {
   return out;
 }
 
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
 const TOOLS = [
   {
     name: 'agy_status',
@@ -197,7 +199,7 @@ const TOOLS = [
         prompt: { type: 'string', description: 'La consulta para Gemini.' },
         model: { type: 'string', description: 'Modelo a usar. Omitir para el predeterminado de la cuenta.' },
         read_dir: { type: 'string', description: 'Directorio que agy podra LEER (se pasa como --add-dir). Omitir para la caja vacia aislada.' },
-        effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'max'], description: 'Esfuerzo de razonamiento.' },
+        effort: { type: 'string', enum: EFFORTS, description: 'Esfuerzo de razonamiento.' },
         output_format: { type: 'string', enum: ['text', 'json'], description: 'Formato de salida. Predeterminado: text.' },
         allow_tools: { type: 'boolean', description: 'Auto-aprueba permisos de herramientas (--dangerously-skip-permissions). Deja que agy ejecute cosas: usar SOLO si el usuario lo pidio. Predeterminado false.' },
         timeout_seconds: { type: 'number', description: 'Limite de tiempo en segundos (10-900). Predeterminado 300.' },
@@ -246,8 +248,15 @@ async function callTool(name, args = {}) {
     const fmt = args.output_format === 'json' ? 'json' : 'text';
 
     const cli = ['--print', prompt, '--output-format', fmt, '--print-timeout', String(secs) + 's'];
-    if (args.model) cli.push('--model', String(args.model));
-    if (args.effort) cli.push('--effort', String(args.effort));
+    // nada que empiece con '-': agy lo podria leer como otra bandera
+    if (args.model != null) {
+      if (typeof args.model !== 'string' || !/^\w[\w.:/-]{0,79}$/.test(args.model)) return textResult('model invalido: ' + String(args.model), true);
+      cli.push('--model', args.model);
+    }
+    if (args.effort != null) {
+      if (!EFFORTS.includes(args.effort)) return textResult('effort invalido: ' + String(args.effort) + '. Usa: ' + EFFORTS.join(', '), true);
+      cli.push('--effort', args.effort);
+    }
     if (args.read_dir != null) {
       // absoluta: agy corre en el sandbox, una relativa apuntaria adentro de el
       const dir = typeof args.read_dir === 'string' && args.read_dir.trim() ? path.resolve(args.read_dir) : null;
