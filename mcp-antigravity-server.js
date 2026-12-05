@@ -32,7 +32,7 @@ const SERVER_INFO = { name: 'antigravity-bridge', version: '2.0.0' };
 function findAgy() {
   const env = process.env.AGY_BRIDGE_BIN;
   // si se definio, se usa o nada: nunca caer al agy real (p.ej. una prueba con la ruta mal escrita)
-  if (env) return fs.existsSync(env) ? env : null;
+  if (env !== undefined) return env && fs.existsSync(env) ? env : null;
 
   const home = os.homedir().split(path.sep).join('/');
   const exe = process.platform === 'win32' ? 'agy.exe' : 'agy';
@@ -58,7 +58,7 @@ function findAgy() {
 }
 
 const AGY = findAgy();
-const AGY_MISSING = process.env.AGY_BRIDGE_BIN
+const AGY_MISSING = process.env.AGY_BRIDGE_BIN !== undefined
   ? 'AGY_BRIDGE_BIN apunta a algo que no existe: ' + process.env.AGY_BRIDGE_BIN
   : 'No se encontro agy.exe. Instalalo con: winget install --id Google.AntigravityCLI --exact';
 
@@ -235,15 +235,15 @@ async function callTool(name, args = {}) {
       authenticated: authed,
       hint: authed ? 'Listo para usar agy_ask.'
         : noSession ? LOGIN_HELP
-        : 'La consulta de prueba fallo (codigo ' + probe.code + (probe.timedOut ? ', timeout' : '') + '): ' + probe.stderr.trim().slice(0, 500),
+        : 'La consulta de prueba fallo (codigo ' + probe.code + (probe.timedOut ? ', timeout' : '') + '):\n' + thirdParty({ stdout: '', stderr: probe.stderr.slice(0, 500) }),
     }, null, 2));
   }
 
   if (name === 'agy_models') {
     const r = await runAgy(['models'], { timeoutMs: 90000 });
     if (looksUnauthenticated(r)) return textResult(LOGIN_HELP, true);
-    if (r.code !== 0 && !r.stdout.trim()) return textResult('La CLI fallo (codigo ' + r.code + ').\n' + r.stderr, true);
-    return textResult(r.stdout || r.stderr);
+    if (r.code !== 0 && !r.stdout.trim()) return textResult('La CLI fallo (codigo ' + r.code + ').\n' + thirdParty(r), true);
+    return textResult(thirdParty(r));
   }
 
   if (name === 'agy_ask') {
