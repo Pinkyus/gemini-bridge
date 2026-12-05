@@ -147,14 +147,16 @@ test('model que empieza con "-" se rechaza sin ejecutar agy', async () => {
   await s.close();
 });
 
-test('AGY_BRIDGE_BIN inexistente no ejecuta nada', async () => {
-  const s = startServer({ AGY_BRIDGE_BIN: path.join(os.tmpdir(), 'no-existe-agy.js') });
-  const res = await s.ask({ prompt: 'hola' });
-  assert.strictEqual(res.isError, true);
-  assert.ok(text(res).includes('AGY_BRIDGE_BIN'));
-  assert.strictEqual(s.runs().length, 0);
-  await s.close();
-});
+for (const bin of [path.join(os.tmpdir(), 'no-existe-agy.js'), '']) {
+  test('AGY_BRIDGE_BIN inexistente o vacio no ejecuta nada: ' + JSON.stringify(bin), async () => {
+    const s = startServer({ AGY_BRIDGE_BIN: bin });
+    const res = await s.ask({ prompt: 'hola' });
+    assert.strictEqual(res.isError, true);
+    assert.ok(text(res).includes('AGY_BRIDGE_BIN'));
+    assert.strictEqual(s.runs().length, 0);
+    await s.close();
+  });
+}
 
 test('auth: stderr de login da la ayuda; citarlo en una respuesta normal no', async () => {
   const s = startServer();
