@@ -30,7 +30,8 @@ const SERVER_INFO = { name: 'antigravity-bridge', version: '2.0.0' };
 
 function findAgy() {
   const env = process.env.AGY_BRIDGE_BIN;
-  if (env && fs.existsSync(env)) return env;
+  // si se definio, se usa o nada: nunca caer al agy real (p.ej. una prueba con la ruta mal escrita)
+  if (env) return fs.existsSync(env) ? env : null;
 
   const home = os.homedir().split(path.sep).join('/');
   const exe = process.platform === 'win32' ? 'agy.exe' : 'agy';
@@ -56,6 +57,9 @@ function findAgy() {
 }
 
 const AGY = findAgy();
+const AGY_MISSING = process.env.AGY_BRIDGE_BIN
+  ? 'AGY_BRIDGE_BIN apunta a algo que no existe: ' + process.env.AGY_BRIDGE_BIN
+  : 'No se encontro agy.exe. Instalalo con: winget install --id Google.AntigravityCLI --exact';
 
 // Directorio vacio y aislado: el workspace por defecto de agy_ask, para que una
 // consulta normal no vea ni pueda tocar archivos del usuario.
@@ -86,7 +90,7 @@ function runAgy(args, { cwd, timeoutMs = 300000 } = {}) {
       resolve({
         code: -1,
         stdout: '',
-        stderr: 'No se encontro agy.exe. Instalalo con: winget install --id Google.AntigravityCLI --exact',
+        stderr: AGY_MISSING,
         timedOut: false,
       });
       return;
@@ -175,7 +179,7 @@ function textResult(text, isError = false) {
 
 async function callTool(name, args = {}) {
   if (name === 'agy_status') {
-    if (!AGY) return textResult('No se encontro agy.exe. Instalar con: winget install --id Google.AntigravityCLI --exact', true);
+    if (!AGY) return textResult(AGY_MISSING, true);
     const ver = await runAgy(['--version'], { timeoutMs: 60000 });
     // una consulta trivial con timeout corto dice si hay sesion
     const probe = await runAgy(['-p', 'ok', '--print-timeout', '20s'], { timeoutMs: 45000 });
